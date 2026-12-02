@@ -6,7 +6,8 @@ from apps.core.logging import build_logging_config
 
 bind = "0.0.0.0:8000"
 # A sync worker serves one request at a time. Each worker holds one database connection
-# open between requests (CONN_MAX_AGE in config/settings/base.py).
+# open between requests (CONN_MAX_AGE in config/settings/base.py). If you change the
+# workers or the worker class, do the connection math in .do/app.yaml again.
 worker_class = "sync"
 workers = int(os.environ.get("WEB_CONCURRENCY", "3"))
 # App Platform's load balancer sets X-Forwarded-*; nothing else reaches the container.
