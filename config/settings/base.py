@@ -113,4 +113,8 @@ REST_FRAMEWORK = {
 }
 
 LOG_LEVEL = env.str("LOG_LEVEL", default="INFO")
-LOGGING = build_logging_config(LOG_LEVEL)
+# Keys whose values never reach the logs, added to apps.core.logging.SENSITIVE_KEYS.
+# Add the name of each field of the site that holds personal data, for example
+# "cups". Set it here, before LOGGING reads it.
+LOG_SENSITIVE_KEYS: list[str] = []
+LOGGING = build_logging_config(LOG_LEVEL, sensitive_keys=LOG_SENSITIVE_KEYS)
