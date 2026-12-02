@@ -1,4 +1,22 @@
+import importlib
+import sys
+from types import ModuleType
+
+import pytest
+
 from config import gunicorn
+
+GUNICORN = "config.gunicorn"
+
+
+def _load_gunicorn(monkeypatch: pytest.MonkeyPatch, **env: str | None) -> ModuleType:
+    for key, value in env.items():
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    monkeypatch.delitem(sys.modules, GUNICORN, raising=False)
+    return importlib.import_module(GUNICORN)
 
 
 def test_gunicorn_logs_json_through_the_app_logging_config() -> None:
@@ -25,3 +43,22 @@ def test_gunicorn_leaves_request_logging_to_the_middleware() -> None:
 def test_gunicorn_serves_the_container_port_behind_the_platform_proxy() -> None:
     assert gunicorn.bind == "0.0.0.0:8000"
     assert gunicorn.forwarded_allow_ips == "*"
+
+
+def test_gunicorn_runs_sync_workers() -> None:
+    """One request at a time in each worker: one database connection for each worker."""
+    assert gunicorn.worker_class == "sync"
+
+
+def test_gunicorn_defaults_to_three_workers(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = _load_gunicorn(monkeypatch, WEB_CONCURRENCY=None)
+
+    assert config.workers == 3
+
+
+def test_gunicorn_reads_the_workers_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _load_gunicorn(monkeypatch, WEB_CONCURRENCY="2")
+
+    assert config.workers == 2
