@@ -42,9 +42,10 @@ lint-templates:
 format-templates:
 	$(RUN) djlint $(TEMPLATE_DIRS) --reformat --quiet || $(RUN) djlint $(TEMPLATE_DIRS) --check --quiet
 
-# Refresh the catalogues after adding or changing strings.
+# Refresh the catalogues after adding or changing strings. --no-wrap: gettext
+# versions break long lines at different places, so the CI and the host disagree.
 messages:
-	$(RUN) python manage.py makemessages --all --no-location --no-obsolete
+	$(RUN) python manage.py makemessages --all --no-location --no-obsolete --no-wrap
 
 # Every language in settings.LANGUAGES except the source language has a catalogue.
 # The catalogues match the code, have no fuzzy or untranslated entries, and compile.
@@ -55,13 +56,13 @@ messages-check:
 	locales="$$($(RUN) python -c 'import django; django.setup(); from django.conf import settings; from django.utils.translation import to_locale; print(*(to_locale(code) for code, _ in settings.LANGUAGES if code != "$(SOURCE_LANGUAGE)"))')"; \
 	for locale in $$locales; do \
 	  if [ ! -f "locale/$$locale/LC_MESSAGES/django.po" ]; then \
-	    echo "no catalogue for $$locale: run '$(RUN) python manage.py makemessages -l $$locale --no-location', translate, commit"; \
+	    echo "no catalogue for $$locale: run '$(RUN) python manage.py makemessages -l $$locale --no-location --no-wrap', translate, commit"; \
 	    exit 1; fi; \
 	done
 	before="$$(mktemp)"; trap 'rm -f "$$before"' EXIT; \
 	snapshot() { for po in $$(find locale -name '*.po' | sort); do echo "== $$po"; grep -v '^"POT-Creation-Date: ' "$$po"; done; }; \
 	snapshot > "$$before"; \
-	$(RUN) python manage.py makemessages --all --no-location --no-obsolete; \
+	$(RUN) python manage.py makemessages --all --no-location --no-obsolete --no-wrap; \
 	snapshot | diff -u "$$before" - || \
 	  { echo "locale/ is stale: run 'make messages', translate, commit"; exit 1; }
 	for po in $$(find locale -name '*.po'); do \
