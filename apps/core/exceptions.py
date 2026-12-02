@@ -90,7 +90,7 @@ def _messages(errors: Any) -> Any:
 
 def _code_and_message(exc: exceptions.APIException) -> tuple[str, str]:
     detail: object = exc.detail
-    # simplejwt and some third-party errors carry {"detail": ..., "code": ...} dicts.
+    # Some third-party errors carry {"detail": ..., "code": ...} dicts.
     if isinstance(detail, Mapping):
         detail = detail.get("detail", exc.default_detail)
     code = getattr(detail, "code", None) or exc.default_code

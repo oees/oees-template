@@ -7,10 +7,10 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from django.test import Client, RequestFactory
 from rest_framework import exceptions, serializers
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.test import APIClient, APIRequestFactory
+from rest_framework.test import APIRequestFactory
 from rest_framework.views import APIView
 from structlog.contextvars import bind_contextvars
 
@@ -117,22 +117,23 @@ def test_unexpected_exceptions_are_logged_and_never_leaked(
     assert isinstance(record.msg["exc_info"], RuntimeError)
 
 
-def test_unauthenticated_requests_get_401_with_the_request_id(
-    api_client: APIClient,
-) -> None:
-    response = api_client.get("/api/v1/", HTTP_X_REQUEST_ID="abc123")
+class PrivateView(APIView):
+    permission_classes = (IsAuthenticated,)
 
-    assert response.status_code == 401
-    assert response["WWW-Authenticate"].startswith("Bearer")
-    assert response.json()["error"]["code"] == "not_authenticated"
-    assert response.json()["error"]["request_id"] == "abc123"
+    def get(self, request: Request) -> Response:
+        return Response({})
 
 
-def test_invalid_tokens_get_401_with_the_token_code(api_client: APIClient) -> None:
-    response = api_client.get("/api/v1/", HTTP_AUTHORIZATION="Bearer not-a-jwt")
+def test_unauthenticated_requests_get_the_envelope_with_the_request_id() -> None:
+    bind_contextvars(request_id="abc123")
+    request = APIRequestFactory().get("/api/v1/private/")
 
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "token_not_valid"
+    response: Response = PrivateView.as_view()(request)
+
+    # Session authentication sends no WWW-Authenticate challenge, so DRF answers 403.
+    assert response.status_code == 403
+    assert response.data["error"]["code"] == "not_authenticated"
+    assert response.data["error"]["request_id"] == "abc123"
 
 
 def test_unknown_api_urls_get_the_envelope(client: Client) -> None:
