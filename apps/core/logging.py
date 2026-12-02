@@ -9,6 +9,7 @@ sensitive key, and it masks personal values, such as phone numbers, in every
 string of the event. Each handler that uses the formatter gets both.
 """
 
+import logging
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -169,6 +170,22 @@ def json_formatter(
     )
 
 
+class WarningWithoutTraceback(logging.Filter):
+    """Turn an ERROR with a stack trace into one WARNING line.
+
+    Django logs each request with an unknown Host header at ERROR, with the trace.
+    Scanners send the default hostname of the platform all day, so this is noise.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno > logging.WARNING:
+            record.levelno = logging.WARNING
+            record.levelname = logging.getLevelName(logging.WARNING)
+        record.exc_info = None
+        record.exc_text = None
+        return True
+
+
 def build_logging_config(
     level: str, *, sensitive_keys: Iterable[str] = ()
 ) -> dict[str, Any]:
@@ -183,6 +200,11 @@ def build_logging_config(
         "version": 1,
         "disable_existing_loggers": False,
         "formatters": {"json": formatter},
+        "filters": {
+            "warning_without_traceback": {
+                "()": "apps.core.logging.WarningWithoutTraceback"
+            },
+        },
         "handlers": {
             "stdout": {
                 "class": "logging.StreamHandler",
@@ -197,6 +219,9 @@ def build_logging_config(
             # django-axes puts the username and the client address in its messages.
             # apps.core.admin_lockout logs the lockout without them.
             "axes": {"level": "ERROR"},
+            "django.security.DisallowedHost": {
+                "filters": ["warning_without_traceback"],
+            },
         },
     }
 
