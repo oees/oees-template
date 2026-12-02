@@ -109,6 +109,9 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Files that browsers and crawlers ask for at the site root: robots.txt and the
+# favicon. WhiteNoise answers them before Django, so they never render a 404.
+WHITENOISE_ROOT = BASE_DIR / "root"
 
 # The site serves no public API. DRF stays for the error envelope and the pagination
 # class, with session authentication only. A site with an API client asks tech first.
