@@ -7,7 +7,7 @@
 # ${db.DATABASE_URL}, ${APP_DOMAIN} and ${APP_URL} are App Platform references.
 # Edit only the lines marked EDIT.
 name: website-prod # EDIT: SITE-prod
-region: ams # Same region as the cluster oees-tech-template-repo-ddbb. Do not change.
+region: ams # Same region as the cluster oees-tech-prod-ddbb (doctl reports ams3). Do not change.
 
 alerts:
   - rule: DEPLOYMENT_FAILED
@@ -71,8 +71,10 @@ ingress:
         path:
           prefix: /
 
-# The cluster for every site made from this template: one database and one user per site.
-# App Platform did not create it, so attaching it here does NOT
+# The production cluster of OEES tech: one database and one user for each site.
+# The first site made from this template used it. Tech confirms cluster_name at import,
+# because OEES has not decided the cluster for each class of site yet.
+# App Platform did not create the cluster, so attaching it here does NOT
 # create the database or the user, and does NOT add this app to the cluster firewall.
 # Tech does all three by hand: see docs/deploy-runbook.md. Never use doadmin as db_user.
 databases:
@@ -80,7 +82,7 @@ databases:
     engine: PG
     version: "18"
     production: true
-    cluster_name: oees-tech-template-repo-ddbb
+    cluster_name: oees-tech-prod-ddbb # tech confirms at import
     db_name: website # EDIT: the site slug with underscores; tech creates the database
     db_user: website # EDIT: the site slug with underscores; tech creates the user
 
