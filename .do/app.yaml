@@ -34,6 +34,16 @@ envs:
   - key: LOG_LEVEL
     value: INFO
     scope: RUN_TIME
+  # Log shipping to Axiom (apps/core/log_shipping.py). App level, so the jobs ship too.
+  # The code accepts only the EU Central 1 ingest URL: any other value stops the start.
+  # Without the token, logs stay in App Platform. Tech sets the token in the console,
+  # encrypted (deploy runbook, step 5).
+  - key: AXIOM_TOKEN
+    type: SECRET
+    scope: RUN_TIME
+  - key: AXIOM_URL
+    value: https://eu-central-1.aws.edge.axiom.co/v1/ingest/WebsiteProd # EDIT: SiteProd, the dataset in PascalCase
+    scope: RUN_TIME
 
 services:
   - name: web
