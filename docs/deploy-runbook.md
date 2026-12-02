@@ -89,6 +89,51 @@ Its `bypass_actors` list is empty, so nobody can bypass it, org admins included.
 }
 ```
 
+The org ruleset `baseline-main` of `oees` also applies to `main`. *Read on 2 December 2026, on `oees/oees-template`.* It requires:
+
+- a pull request with one approval, merged with rebase only;
+- a review from a code owner, and an approval after the last push;
+- resolved review threads, and `require_extra_approval_for_unattributed_changes`;
+- a linear history, no force push and no deletion.
+
+A push after an approval dismisses that approval. `baseline-main` has no required status check. Org admins and one team can always bypass it. To read every rule that applies to `main` of a repository, run `gh api repos/oees/<site>/rules/branches/main`.
+
+The two rulesets together have these effects:
+
+- Nobody merges without the approval of a second person, because the repository ruleset has no bypass actor. This also applies to an org admin.
+- GitHub never lets the author approve their own pull request. The approver must not be the last person who pushed.
+- The Claude review on site repositories posts only a notice that reviews are manual. It is not a review.
+
+**Who merges.** The org rules do not say yet who approves when one tech person does the whole import (decision O-2). Until they do, use this policy:
+
+1. Name a second tech reviewer before the zip arrives. This is the normal path. The reviewer approves, and a human merges with rebase.
+2. If no second reviewer exists, an org admin can merge alone. First, do a separate **CHANGES** step: set the approvals of the repository ruleset to 0. *The `PUT` with `jq` is not yet run: verify once. The `RID` line and the read-back ran on 2 December 2026, on the first site.*
+
+   ```bash
+   RID="$(gh api repos/oees/<site>/rulesets --jq '.[] | select(.source_type == "Repository" and .name == "main") | .id')"
+   jq '(.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count) = 0' \
+     /tmp/<site>-ruleset.json | gh api --method PUT "repos/oees/<site>/rulesets/$RID" --input -
+   gh api "repos/oees/<site>/rulesets/$RID" \
+     --jq '.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count'   # 0
+   ```
+
+   `/tmp/<site>-ruleset.json` is the JSON above (step 1.2.5). The required checks still apply.
+3. Then the org admin merges each pull request alone. *Ran on 1 December 2026.*
+
+   ```bash
+   gh pr merge <number> --repo oees/<site> --rebase --admin
+   ```
+
+   `--admin` bypasses `baseline-main` only. The repository ruleset has no bypass actor, so its checks still apply.
+4. Write the reason, the ruleset change and the numbers of the pull requests under **Decisions to check** in `HANDOFF.md`.
+5. Treat this as an exception, not as the default. When a second reviewer exists, put the ruleset back to 1 approval. Write the date in `HANDOFF.md`. *Not yet run: verify once.*
+
+   ```bash
+   gh api --method PUT "repos/oees/<site>/rulesets/$RID" --input /tmp/<site>-ruleset.json
+   ```
+
+*On the first site, the repository admin used this exception on 1 December 2026. The launch pull requests merged with `gh pr merge --rebase --admin`. On 2 December 2026, the repository ruleset of that site still had 0 approvals.*
+
 ### 1.2 Record the zip, and create the repository
 
 Do these steps in this order. A ruleset that requires a pull request can refuse the push that creates `main`. So the ruleset comes after that push. No app exists yet, so no push deploys. *Steps 2 to 6 ran on 30 November 2026.*
