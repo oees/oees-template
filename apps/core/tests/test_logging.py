@@ -127,6 +127,21 @@ def test_logging_config_writes_json_to_stdout_only() -> None:
     assert config["handlers"]["stdout"]["formatter"] == "json"
 
 
+def test_the_shared_builder_never_ships_to_axiom(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only production adds Axiom: a new settings module or script stays on stdout."""
+    monkeypatch.setenv("AXIOM_TOKEN", "placeholder-token")
+    monkeypatch.setenv(
+        "AXIOM_URL", "https://eu-central-1.aws.edge.axiom.co/v1/ingest/SiteProd"
+    )
+
+    config = build_logging_config("INFO", sensitive_keys=["cups"])
+
+    assert config["root"]["handlers"] == ["stdout"]
+    assert "axiom" not in config["handlers"]
+
+
 # Synthetic values only: no real person has them.
 PERSONAL_FIELDS = {
     "name": "Ana Ejemplo",

@@ -62,3 +62,14 @@ def test_gunicorn_reads_the_workers_from_the_environment(
     config = _load_gunicorn(monkeypatch, WEB_CONCURRENCY="2")
 
     assert config.workers == 2
+
+
+def test_gunicorn_logging_never_ships_to_axiom(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The workers ship through the Django settings; the master must start no thread."""
+    loaded = _load_gunicorn(
+        monkeypatch,
+        AXIOM_TOKEN="placeholder-token",
+        AXIOM_URL="https://eu-central-1.aws.edge.axiom.co/v1/ingest/SiteProd",
+    )
+
+    assert "axiom" not in loaded.logconfig_dict["handlers"]
