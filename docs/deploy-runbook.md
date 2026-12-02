@@ -25,7 +25,7 @@ How to use this runbook:
 - App Platform keeps its own copy of the app spec. You create the app from `.do/app.yaml` once (section 4). A later change to `.do/app.yaml` reaches the app only when you apply it (section 8).
 - Secrets have no value in `.do/app.yaml`. You set each one in the App Platform console, encrypted (section 5). The live spec holds them as encrypted values (`EV[…]`).
 - Never change the app only in the console, except secret values and alert destinations. Put the change in `.do/app.yaml` in a pull request, then apply it.
-- The database is on a shared cluster, which `cluster_name` in `.do/app.yaml` names. Every site on the cluster has its own database and its own user. App Platform did not create the cluster. So attaching it in the spec does **not** create the database, the user or the firewall rule. You do those by hand (sections 3 and 4).
+- The database is on a shared cluster, which `cluster_name` in `.do/app.yaml` names. Every site on the cluster has its own database, its own user and a connection limit on that user. App Platform did not create the cluster. So attaching it in the spec does **not** create the database, the user, the limit or the firewall rule. You do those by hand (sections 3 and 4).
 
 The template has no Celery worker and no Redis. Add them only when a site needs background jobs, and provision Valkey for them. For a task that runs on a schedule, add an App Platform job of `kind: SCHEDULED` instead.
 
@@ -39,6 +39,7 @@ Do this at least a few working days before the launch. Agree the launch date wit
 | `doctl` context of the `oees` team | `doctl auth list`, then `doctl account get -o json \| jq .team` | The `oees` context exists and shows the team. If not, do section 2. |
 | The spec | `doctl apps spec validate .do/app.yaml` | It exits 0. |
 | The network path to the cluster | Step 3.2 | It exits 0, through an approved path. If not, the date is blocked until the path works. |
+| Free connections | Step 3.4 | They hold the peak of the site, with room for the other sites. |
 | DNS | Look at the zone, and do step 6.3 | You can edit the zone, and you know if the record already exists. |
 | Data protection officer | **Approvals** in `HANDOFF.md` | A written go for each outside service that receives personal data. Without it, the service stays off. |
 | Alert destinations | The console | An email or a channel exists for this team. |
@@ -269,7 +270,40 @@ PGPASSWORD="$(doctl databases connection CLUSTER_ID --format Password --no-heade
 
 If `verify-full` fails, record why in `HANDOFF.md`. When you finish the database steps, run `rm -f "$CA"`.
 
-### 3.4 Create the database and its user
+### 3.4 The connection budget
+
+Measure the free connections before you set `instance_count`, the gunicorn workers or the threads. Never size a site without this measurement.
+
+1. **READ-ONLY** — In the `psql` session of step 3.3. *Ran on 1 December 2026.*
+
+   ```sql
+   SHOW max_connections;
+   SHOW superuser_reserved_connections;
+   SHOW reserved_connections;
+   -- Background processes do not use a connection slot: count client backends only.
+   SELECT count(*) AS in_use FROM pg_stat_activity WHERE backend_type = 'client backend';
+   -- CONNECTION LIMIT applies to each role, so look at each role.
+   SELECT datname, usename, count(*) FROM pg_stat_activity
+     WHERE backend_type = 'client backend' GROUP BY 1, 2 ORDER BY 3 DESC;
+   ```
+
+   A plain `count(*)` on `pg_stat_activity` also counts the background processes. *On 1 December 2026, it gave 10 free connections instead of 22.*
+2. Do the math. Write it as a comment next to `instance_count` in `.do/app.yaml`, on the branch of step 1.3, before the merge:
+   - free = `max_connections` − `superuser_reserved_connections` − `reserved_connections` − `in_use`.
+   - web = instances × workers × threads. `CONN_MAX_AGE` keeps one connection open for each thread. `config/gunicorn.py` sets the workers, and a sync worker has 1 thread.
+   - peak = 2 × web + 1 for each job that can run: `migrate`, `purge-login-attempts` and each other scheduled job. Old and new instances overlap in a rollout, so the web part counts twice.
+   - limit = peak + 2, for `doctl apps console`.
+
+   *Example: 2 instances × 3 sync workers × 1 thread give web = 6. With `migrate` and one scheduled job, peak = 2 × 6 + 2 = 14, and limit = 16.*
+3. The limit must be smaller than the free connections, with room for the busy times of the other sites. Your reading is one moment only.
+4. If it does not fit, choose one of these, and agree it with the owner of the cluster:
+   - Fewer threads, workers or instances, in a pull request.
+   - A PgBouncer pool. Set `CONN_MAX_AGE` to 0 in `config/settings/base.py`. A pool in transaction mode also needs `DISABLE_SERVER_SIDE_CURSORS`, and it does not accept the `statement_timeout` option.
+   - A larger node. A resize interrupts every site on the cluster for a short time.
+5. If the site uses gthread workers with few threads, set `worker_connections` equal to the threads, and `keepalive = 0`. If not, a slow request makes other requests, and the `/healthz` probe, wait.
+6. Make the code defaults equal to the production values, or state each value in the spec. *Example: the code default of the first site was 4 threads, and production used 1.*
+
+### 3.5 Create the database and its user
 
 1. **CHANGES** — Create them. `doctl` 2.0 masks the password by default: do not add `--show`. `doctl databases user create` has no `--format` flag. Do not record the password: App Platform reads it through the `${db.DATABASE_URL}` binding. *Ran on 1 December 2026.*
 
@@ -278,15 +312,21 @@ If `verify-full` fails, record why in `HANDOFF.md`. When you finish the database
    doctl databases user create CLUSTER_ID <db>
    ```
 
-2. **CHANGES** — In the `psql` session of step 3.3, as `doadmin`, let the user create tables in its own database. If the cluster already has a pattern for each app, use it instead. *The `GRANT` ran on 1 December 2026.*
+2. **CHANGES** — In the `psql` session of step 3.3, as `doadmin`, let the user create tables in its own database. If the cluster already has a pattern for each app, use it instead. *The `GRANT` and the `ALTER ROLE` ran on 1 December 2026. The `SELECT` is not yet run: verify once.*
 
    ```sql
    \c <db>
    GRANT USAGE, CREATE ON SCHEMA public TO <db>;
+   -- Cap this site, so that it never takes the connections of the other sites.
+   ALTER ROLE <db> CONNECTION LIMIT <the limit of step 3.4>;
+   SELECT rolconnlimit FROM pg_roles WHERE rolname = '<db>';  -- must return the limit
    -- Optional: only the user of this app can connect to this database.
    -- REVOKE CONNECT ON DATABASE <db> FROM PUBLIC;
    -- GRANT CONNECT ON DATABASE <db> TO <db>;
    ```
+
+3. If DigitalOcean refuses the `ALTER ROLE`, write "no connection limit" under **Blocks the launch** in `HANDOFF.md`. The limit is the only cap that keeps this site from the connections of the other sites.
+4. If a later pull request changes the math of step 3.4, change the limit in the same release.
 
 Never use `doadmin` as the user of the app. It is the cluster superuser, and it reaches the data of every site on the cluster.
 
@@ -448,7 +488,7 @@ If a site must use the Cloudflare proxy, it needs a code change and a separate r
    3. Send each password through the password manager, never in chat or email.
    4. Tell each person about the admin lockout. After 5 wrong passwords, django-axes locks the username on that address, or the address for every username, for 1 hour. [`troubleshooting.md`](troubleshooting.md) gives the unlock commands.
 4. **CHANGES** — If `HANDOFF.md` says that the site is staff-only, decide how staff log in: a Django account for each person (not staff, no admin access), or the company login. Then create the accounts, or connect the company login in a pull request.
-5. **CHANGES** — On the day of `doctl apps create`, open the app in the console, and set the destination of each alert. `.do/app.yaml` holds the rules, but not the destinations. Write the destination under **Production** in `HANDOFF.md`.
+5. **CHANGES** — On the day of `doctl apps create`, open the app in the console, and set the destination of each alert. `.do/app.yaml` holds the rules, but not the destinations. Write the destination under **Production** in `HANDOFF.md`. No alert covers "too many connections for role" yet. Visitors see that error as the error page. Write it under **Decisions to check**.
 6. **CHANGES** — The forged-header test. Run it only from a network that no staff member uses: it can lock that network out of `/admin/` for 1 hour. The limits of the public forms and the admin lockout trust `DO-Connecting-IP`. Nobody has recorded yet whether App Platform replaces a forged value. Until this runbook records a dated result for the template, run the test for each site, after the staff accounts exist. Section 10 of `references/tech-launch.md` in the `oees-web-infra` skill has the steps and the unlock commands.
 7. **READ-ONLY** — After the first run of each scheduled job, for example `purge-login-attempts`, list its runs. Then read the log of one run, and find its summary event. *Ran on 1 December 2026.*
 
@@ -470,6 +510,7 @@ A merged change to `.do/app.yaml` does not change the app by itself. Apply it af
 4. **READ-ONLY** — `doctl apps spec validate /tmp/<site>-live.yaml`
 5. **CHANGES** — `doctl apps update APP_ID --spec /tmp/<site>-live.yaml`. This replaces the whole configuration of the app, and deploys it. Never apply `.do/app.yaml` itself to an existing app: it has no secret values, so the update would remove them.
 6. **CHANGES** — For a new secret, set its value in the console as in step 5.1. Then remove `/tmp/<site>-live.yaml`.
+7. If the change adds a job, or changes `instance_count`, the workers or the threads, do step 3.4 again. Change the `CONNECTION LIMIT` of the role in the same release (step 3.5).
 
 ## 9. Later rounds
 
