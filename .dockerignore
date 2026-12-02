@@ -11,7 +11,18 @@
 .pytest_cache
 .ruff_cache
 .coverage
+.coverage.*
+coverage.xml
 htmlcov
 staticfiles
 compose.yml
 Dockerfile
+# Agent configuration, hand-over notes, docs, dev scripts and tests: the app does not
+# use them at runtime. The build needs static/ and locale/, so they stay.
+.claude
+.oees-agents.*
+AGENTS.md
+HANDOFF.md
+docs
+scripts
+**/tests
