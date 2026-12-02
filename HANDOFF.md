@@ -54,7 +54,7 @@ The keys that the logs redact, the masks for personal values, and the tests that
 
 ### Production
 
-The expected visitors at the busiest moment, the hostname, the DNS owner ("tech to confirm"), the DNS mode, and each scheduled job. Tech adds the **Preflight** table here.
+The expected visitors at the busiest moment, the hostname, the DNS owner ("tech to confirm"), the DNS mode, and each scheduled job. Tech adds here the **Preflight** table, the result of the first deployment and the alert destinations (`docs/deploy-runbook.md`).
 
 <…>
 
