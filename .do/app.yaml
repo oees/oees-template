@@ -63,6 +63,26 @@ services:
       period_seconds: 10
       timeout_seconds: 3
       failure_threshold: 3
+    # /healthz uses no database, template or static file, so it stays green while every
+    # page fails. These alerts watch the instances and the speed of the responses.
+    # Tech sets the destinations of all alerts (email, Slack) in the console, not here.
+    alerts:
+      - rule: CPU_UTILIZATION
+        operator: GREATER_THAN
+        value: 80
+        window: FIVE_MINUTES
+      - rule: MEM_UTILIZATION
+        operator: GREATER_THAN
+        value: 80
+        window: FIVE_MINUTES
+      - rule: RESTART_COUNT
+        operator: GREATER_THAN
+        value: 2
+        window: FIVE_MINUTES
+      - rule: REQUEST_DURATION_P95_MS
+        operator: GREATER_THAN
+        value: 2000
+        window: FIVE_MINUTES
 
 jobs:
   - name: migrate
