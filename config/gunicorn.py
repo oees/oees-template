@@ -5,7 +5,10 @@ import os
 from apps.core.logging import build_logging_config
 
 bind = "0.0.0.0:8000"
-workers = 3
+# A sync worker serves one request at a time. Each worker holds one database connection
+# open between requests (CONN_MAX_AGE in config/settings/base.py).
+worker_class = "sync"
+workers = int(os.environ.get("WEB_CONCURRENCY", "3"))
 # App Platform's load balancer sets X-Forwarded-*; nothing else reaches the container.
 forwarded_allow_ips = "*"
 control_socket_disable = True
