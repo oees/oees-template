@@ -1,11 +1,16 @@
 import importlib
+import os
+import secrets
+import subprocess
 import sys
 from types import ModuleType
 
 import pytest
+from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 PRODUCTION = "config.settings.production"
+ONE_YEAR = 31_536_000
 PRODUCTION_ENV = {
     "DJANGO_SECRET_KEY": "placeholder-for-tests",
     "DJANGO_ALLOWED_HOSTS": "api.example.com,app.example.com",
@@ -58,3 +63,57 @@ def test_production_refuses_to_start_without_required_settings(
 ) -> None:
     with pytest.raises(ImproperlyConfigured):
         _load_production(monkeypatch, **{missing: None})
+
+
+def test_production_sends_hsts_for_one_year_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    production = _load_production(monkeypatch, DJANGO_SECURE_HSTS_SECONDS=None)
+
+    assert production.SECURE_HSTS_SECONDS == ONE_YEAR
+
+
+def test_production_reads_the_hsts_duration_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    production = _load_production(monkeypatch, DJANGO_SECURE_HSTS_SECONDS="86400")
+
+    assert production.SECURE_HSTS_SECONDS == 86_400
+
+
+def test_production_silences_only_the_hsts_preload_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    production = _load_production(monkeypatch)
+
+    assert production.SILENCED_SYSTEM_CHECKS == ["security.W021"]
+
+
+def test_production_passes_the_deploy_checks() -> None:
+    # A new process: the deploy checks must read the real production module, not the
+    # test settings that this process already loaded.
+    env = {
+        **os.environ,
+        "DJANGO_SETTINGS_MODULE": PRODUCTION,
+        # token_urlsafe: a key from get_random_secret_key() can start with "$",
+        # which django-environ reads as a reference to another variable.
+        "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
+        "DJANGO_ALLOWED_HOSTS": "localhost",
+        "DJANGO_CSRF_TRUSTED_ORIGINS": "https://localhost",
+    }
+    env.pop("DJANGO_SECURE_HSTS_SECONDS", None)
+    command = [sys.executable, "manage.py", "check", "--deploy"]
+    command += ["--fail-level", "WARNING"]
+
+    # The command is a fixed list with no shell and no outside input.
+    result = subprocess.run(  # noqa: S603
+        command,
+        cwd=settings.BASE_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
