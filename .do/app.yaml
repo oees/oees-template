@@ -45,6 +45,17 @@ services:
       deploy_on_push: true
     http_port: 8000
     instance_size_slug: apps-s-1vcpu-1gb
+    # Database connections. CONN_MAX_AGE keeps one connection open for each thread.
+    # web = instances x workers x threads = 2 x 3 (WEB_CONCURRENCY, default 3 in
+    # config/gunicorn.py) x 1 (sync workers) = 6 connections.
+    # During a rollout, the old and the new instances overlap for a short time. So the
+    # peak is twice the web part, plus 1 for each job that runs (migrate and
+    # purge-login-attempts): 2 x 6 + 2 = 14.
+    # The role of the site needs CONNECTION LIMIT 16: the peak of 14, and 2 for
+    # doctl apps console. All the sites share the cluster: tech checks its free
+    # connections before the launch.
+    # If you change one of these numbers or add a job, do the math again. Then change
+    # the CONNECTION LIMIT of the role (docs/deploy-runbook.md).
     instance_count: 2
     health_check:
       http_path: /healthz
