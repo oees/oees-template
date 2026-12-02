@@ -30,6 +30,34 @@ For each model: what it holds, which fields are personal data, who reads it in `
 
 <"None: the site stores no data about visitors." Or: the fields, the purpose, where the data goes after the site, the retention period, and if the data protection officer (dpd@octopusenergy.es) was informed.>
 
+## Security and operations
+
+How the site protects itself and how it runs. Tech reads this part before the deploy and the launch.
+
+### Public forms
+
+Each public form, its limits for each network and hour, and its honeypot field.
+
+<"None: the site has no public form.">
+
+### Admin access
+
+Each staff reader by name, without an email address, with one group (read, edit or export). Tech creates the groups and the accounts.
+
+<"None: nobody reads the data in `/admin/`.">
+
+### Logs
+
+The keys that the logs redact, the masks for personal values, and the tests that prove both.
+
+<"None: the site logs only the template events.">
+
+### Production
+
+The expected visitors at the busiest moment, the hostname, the DNS owner ("tech to confirm"), the DNS mode, and each scheduled job. Tech adds the **Preflight** table here.
+
+<…>
+
 ## Migrations
 
 Every migration in this zip that is not in the template, with one line on what it does. Flag any that drops, renames or rewrites data.
@@ -48,7 +76,23 @@ Every service the site loads or calls: fonts, analytics, tag managers, maps, vid
 
 <"None.">
 
+## Approvals
+
+Each approval that the launch needs: the lead time from tech, the design note, the data protection officer, legal, and each owner of a price or a prize. Give each one its date and its answer, or "waiting".
+
+<"None.">
+
 ## For review
+
+Tech reads this part first: **Blocks the launch**, then **Decisions to check**.
+
+### Blocks the launch
+
+Each item that must close before the launch, with an owner and a date. For example: a legal text that legal has not given yet (privacy policy, cookie notice, consent text, conditions), or an approval that is still waiting.
+
+<"None.">
+
+### Decisions to check
 
 Decisions that tech should check before the deploy. List each one with the reason:
 
@@ -56,7 +100,6 @@ Decisions that tech should check before the deploy. List each one with the reaso
 - every change to `.do/app.yaml`, `.github/`, `Dockerfile`, `compose.yml`, `Makefile`, `make/`, `config/settings/` or `scripts/`;
 - every new dependency in `pyproject.toml`;
 - prices, tariffs or savings figures on a page, and where they come from;
-- legal text that still needs approval (privacy policy, cookie notice, consent text, conditions);
 - files larger than 5 MB.
 
 <"None.">
