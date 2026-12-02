@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Callable
 
 import structlog
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
@@ -58,8 +59,14 @@ class RequestIdMiddleware:
 
 
 def _is_quiet(request: HttpRequest, response: HttpResponse) -> bool:
-    """Successful health probes run every few seconds; keep them out of INFO."""
-    return request.path in HEALTH_PATHS and response.status_code < 400
+    """Keep routine successes out of INFO.
+
+    Health probes run every few seconds, and each page loads many static files.
+    A failure, such as a missing static file, stays at INFO.
+    """
+    if response.status_code >= 400:
+        return False
+    return request.path in HEALTH_PATHS or request.path.startswith(settings.STATIC_URL)
 
 
 class HealthCheckMiddleware:

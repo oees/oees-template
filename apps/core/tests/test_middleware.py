@@ -94,3 +94,42 @@ def test_successful_health_probes_stay_out_of_info(
 
     [(level, _event)] = _events(caplog, "request_finished")
     assert level == logging.DEBUG
+
+
+def _answer(status: int) -> RequestIdMiddleware:
+    return RequestIdMiddleware(lambda _request: HttpResponse(status=status))
+
+
+@pytest.mark.parametrize("status", [200, 304])
+def test_successful_static_files_stay_out_of_info(
+    rf: RequestFactory, caplog: pytest.LogCaptureFixture, status: int
+) -> None:
+    """Each page loads many static files: one INFO line each would hide the events."""
+    caplog.set_level(logging.DEBUG)
+
+    _answer(status)(rf.get("/static/css/app.css"))
+
+    [(level, _event)] = _events(caplog, "request_finished")
+    assert level == logging.DEBUG
+
+
+def test_missing_static_files_are_logged_at_info(
+    rf: RequestFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+
+    _answer(404)(rf.get("/static/css/missing.css"))
+
+    [(level, _event)] = _events(caplog, "request_finished")
+    assert level == logging.INFO
+
+
+def test_pages_whose_path_only_starts_like_static_are_logged_at_info(
+    rf: RequestFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+
+    _answer(200)(rf.get("/staticos/"))
+
+    [(level, _event)] = _events(caplog, "request_finished")
+    assert level == logging.INFO
