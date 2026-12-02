@@ -5,6 +5,7 @@ App Platform); there is no `.env` reading at runtime. `.env.example` lists every
 variable read here.
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -28,6 +29,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "axes",
     "csp",
     "django_htmx",
     "apps.core",
@@ -49,6 +51,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
+    # Last, as axes asks: it turns a lockout flagged during the view into a 429.
+    "axes.middleware.AxesMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -76,6 +80,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Set before the first migration: Django cannot swap the user model later.
 AUTH_USER_MODEL = "accounts.User"
+
+# AxesStandaloneBackend goes first: it refuses a locked-out login before any check.
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"django.contrib.auth.password_validation.{validator}"}
@@ -111,6 +121,31 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
+
+# Admin brute-force protection, for an hour: 5 wrong passwords for one username from
+# one network lock that pair, and 5 wrong passwords from one network, for any
+# usernames, lock that network. A locked try never reaches the password hasher,
+# which costs about 0.2 s of CPU. An IPv6 client counts as its /64. A correct
+# password resets the count. Unlock with manage.py axes_reset_ip or
+# axes_reset_username. Put the company login in front of /admin/ when it is
+# available: this lockout only slows a guess down.
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(hours=1)
+# The hour starts at the 5th failure: a try during the lock does not restart it.
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"], "ip_address"]
+AXES_RESET_ON_SUCCESS = True
+AXES_CLIENT_IP_CALLABLE = "apps.core.client_ip.client_ip"
+AXES_COOLOFF_MESSAGE = _(
+    "Account locked: too many failed sign-ins. Try again in one hour."
+)
+# Usernames and addresses are personal data: no access log table, no verbose lines.
+# apps.core.admin_lockout logs the lockout with the user id only, and the
+# purge_login_attempts command deletes the failed logins after a day.
+AXES_DISABLE_ACCESS_LOG = True
+AXES_ENABLE_ACCESS_FAILURE_LOG = False
+AXES_VERBOSE = False
+AXES_SENSITIVE_PARAMETERS = ["username", "ip_address"]
 
 LOG_LEVEL = env.str("LOG_LEVEL", default="INFO")
 # Keys whose values never reach the logs, added to apps.core.logging.SENSITIVE_KEYS.
