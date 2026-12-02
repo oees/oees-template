@@ -18,10 +18,10 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --locked --no-dev --no-install-project
+# COPY, not RUN --mount: the App Platform builder ignores --mount, and then uv finds
+# no pyproject.toml. The dependency layer is still cached until the lock changes.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 COPY . .
 # Placeholders satisfy the production settings for these build steps; none reach the image.
 # compilemessages runs only when the project has .po files of its own.
@@ -47,10 +47,9 @@ ENV UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 WORKDIR /app
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --locked --no-install-project
+# COPY, not RUN --mount, as in the builder stage.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
 
 FROM python AS runtime
