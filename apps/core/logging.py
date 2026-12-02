@@ -194,6 +194,9 @@ def build_logging_config(
         "loggers": {
             # RequestIdMiddleware logs every request once; runserver's lines repeat it.
             "django.server": {"level": "WARNING"},
+            # django-axes puts the username and the client address in its messages.
+            # apps.core.admin_lockout logs the lockout without them.
+            "axes": {"level": "ERROR"},
         },
     }
 

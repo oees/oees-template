@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: website\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-25 17:22+0100\n"
+"POT-Creation-Date: 2026-12-02 17:44+0100\n"
 "PO-Revision-Date: 2026-11-25 17:30+0100\n"
 "Last-Translator: OEES\n"
 "Language-Team: OEES\n"
@@ -45,6 +45,9 @@ msgstr "Español"
 
 msgid "English"
 msgstr "Inglés"
+
+msgid "Account locked: too many failed sign-ins. Try again in one hour."
+msgstr "Cuenta bloqueada: hay demasiados intentos fallidos. Vuelve a probar dentro de una hora."
 
 msgid "Page not found"
 msgstr "Página no encontrada"

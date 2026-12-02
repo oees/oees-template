@@ -15,3 +15,7 @@ class CoreConfig(AppConfig):
         request_finished.connect(
             clear_log_context, dispatch_uid="core.clear_log_context"
         )
+        # Import here, not at the top: admin_lockout imports axes.signals, which
+        # loads the axes models, and models cannot load before the app registry.
+        # The import registers the receiver of the axes lockout signal.
+        from apps.core import admin_lockout  # noqa: F401
