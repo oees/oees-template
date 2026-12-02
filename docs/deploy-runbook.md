@@ -563,7 +563,7 @@ A merged change to `.do/app.yaml` does not change the app by itself. Apply it af
 1. **READ-ONLY** — `doctl apps spec get APP_ID > /tmp/<site>-live.yaml`. In it, each secret has an encrypted value (`EV[…]`).
 2. In `/tmp/<site>-live.yaml`, make the change that the pull request made to `.do/app.yaml`, and nothing else. Keep every `EV[…]` value as it is. A new secret gets its key and `type: SECRET`, with no value.
 3. **READ-ONLY** — `diff /tmp/<site>-live.yaml .do/app.yaml`. Only the secret values, and fields that App Platform adds by itself, may differ. Anything else came from the console: bring it into `.do/app.yaml` in a pull request.
-4. **READ-ONLY** — `doctl apps spec validate /tmp/<site>-live.yaml`
+4. **READ-ONLY** — `doctl apps propose --spec /tmp/<site>-live.yaml --app APP_ID`. It checks the spec against the existing app, and it deploys nothing. Do not use `doctl apps spec validate` here: it checks the spec as a new app, so it rejects the encrypted values with `secret env value must not be encrypted before app is created`. *Both ran on 2 December 2026, on the advent calendar.*
 5. **CHANGES** — `doctl apps update APP_ID --spec /tmp/<site>-live.yaml`. This replaces the whole configuration of the app, and deploys it. Never apply `.do/app.yaml` itself to an existing app: it has no secret values, so the update would remove them.
 6. **CHANGES** — For a new secret, set its value in the console as in step 5.1. Then remove `/tmp/<site>-live.yaml`.
 7. If the change adds a job, or changes `instance_count`, the workers or the threads, do step 3.4 again. Change the `CONNECTION LIMIT` of the role in the same release (step 3.5).
