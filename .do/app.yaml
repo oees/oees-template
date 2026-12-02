@@ -13,6 +13,8 @@ alerts:
   - rule: DEPLOYMENT_FAILED
   - rule: DOMAIN_FAILED
 
+# App-level envs reach every component: the web service, the migrate job and the
+# scheduled jobs. So each job gets DATABASE_URL (the db binding) and the Django secrets.
 envs:
   - key: DJANGO_SETTINGS_MODULE
     value: config.settings.production
@@ -62,6 +64,25 @@ jobs:
       deploy_on_push: true
     run_command: python manage.py migrate --noinput
     instance_size_slug: apps-s-1vcpu-1gb
+
+  # Retention: removes the admin login attempts that are older than one day.
+  # A scheduled job runs the same image as the web service, with the app-level envs.
+  # Each job holds one database connection while it runs.
+  # Nobody has verified the shortest interval that App Platform allows. Check it before
+  # you give a job a schedule that is shorter than one day.
+  - name: purge-login-attempts
+    kind: SCHEDULED
+    schedule:
+      cron: "30 3 * * *"
+      time_zone: Europe/Madrid
+    dockerfile_path: Dockerfile
+    source_dir: /
+    github:
+      repo: oees/website # EDIT: the GitHub repository (owner/name)
+      branch: main
+      deploy_on_push: true
+    run_command: python manage.py purge_login_attempts
+    instance_size_slug: apps-s-1vcpu-0.5gb
 
 ingress:
   rules:
