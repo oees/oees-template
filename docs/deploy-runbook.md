@@ -7,8 +7,9 @@ How to use this runbook:
 - Do the sections in order. Do sections 0 to 6 a few working days before the launch. Launch day must not be the first App Platform build.
 - Each step is **READ-ONLY** or **CHANGES**. A step that needs a context that does not exist yet changes something.
 - Each step with a command has one of these labels:
-  - *Ran on 30 November 2026* or *Ran on 1 December 2026*: the command ran in this form in the first launch of a site from this template, with `doctl` 2.0.
+  - *Ran on <date>*, for example *Ran on 1 December 2026*: the command ran in this form in a launch of a site from this template. It ran with `doctl` 2.0, unless the label names another version.
   - *Not yet run: verify once*: no launch recorded the command in this form. Run it once, and record the result in `HANDOFF.md`, before you rely on it.
+- If you run a command that has *Not yet run* or *Not run in this form*, change its label to *Ran on <date>*. If your `doctl` version is not 2.0, add it to the label. Change the label in `docs/deploy-runbook.md` of `oees/oees-template`, in a pull request. Then the next launch can rely on the command.
 - An agent asks before each step that is visible outside the laptop: a push, a pull request, a console change, or a `doctl` command that changes something. One yes covers one action. An agent never merges or approves a pull request.
 - Never put a token or a password on a command line, in a file or in the chat.
 - `<site>` is the slug, for example `campaign-2027`. `<db>` is the slug with underscores, for example `campaign_2027`. It is both `db_name` and `db_user` in `.do/app.yaml`. `CLUSTER_ID`, `APP_ID` and `DEPLOYMENT_ID` are the IDs that the steps give you.
