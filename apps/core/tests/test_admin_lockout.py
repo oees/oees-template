@@ -3,12 +3,13 @@
 import io
 import json
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 from axes.models import AccessAttempt
 from django.conf import settings
-from django.contrib.auth import get_user_model, hashers
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import MD5PasswordHasher
 from django.contrib.auth.models import AbstractBaseUser
 from django.db.models import F
 from django.test import Client
@@ -51,6 +52,29 @@ def _fail(client: Client, times: int, network: str = NETWORK) -> None:
 
 def _signed_in(client: Client) -> bool:
     return "_auth_user_id" in client.session
+
+
+def _count_hashes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record each call to the hasher of the test settings.
+
+    Patch the hasher class: AbstractBaseUser imported check_password and
+    make_password at load time, so a patch of the hashers module never runs.
+    """
+    hashes: list[str] = []
+    real_verify = MD5PasswordHasher.verify
+    real_encode = MD5PasswordHasher.encode
+
+    def counting_verify(self: MD5PasswordHasher, password: str, encoded: str) -> bool:
+        hashes.append("verify")
+        return real_verify(self, password, encoded)
+
+    def counting_encode(self: MD5PasswordHasher, password: str, salt: str) -> str:
+        hashes.append("encode")
+        return real_encode(self, password, salt)
+
+    monkeypatch.setattr(MD5PasswordHasher, "verify", counting_verify)
+    monkeypatch.setattr(MD5PasswordHasher, "encode", counting_encode)
+    return hashes
 
 
 def test_the_sixth_wrong_password_answers_429(
@@ -152,20 +176,12 @@ def test_a_locked_network_costs_no_password_hash(
     staff: AbstractBaseUser, client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Each hash costs about 0.2 s of CPU: a locked network must not spend any."""
-    _fail(client, 5)
-    hashes: list[str] = []
-    real_check = hashers.check_password
-
-    def counting_check(*args: Any, **kwargs: Any) -> bool:
-        hashes.append("check")
-        return real_check(*args, **kwargs)
-
-    def counting_make(*args: Any, **kwargs: Any) -> str:
-        hashes.append("make")
-        return "!"
-
-    monkeypatch.setattr(hashers, "check_password", counting_check)
-    monkeypatch.setattr(hashers, "make_password", counting_make)
+    hashes = _count_hashes(monkeypatch)
+    _fail(client, 1)
+    # Control: the counter sees the hash of a wrong try before the lock.
+    assert hashes
+    _fail(client, 4)
+    hashes.clear()
 
     _sign_in(client, WRONG_PASSWORD)
 
