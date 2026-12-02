@@ -1,0 +1,25 @@
+{% comment %}
+  Django renders this page with an empty Context: no request, no context processors
+  and no database. So it does not extend base.html and uses no url tag.
+{% endcomment %}
+{% load i18n static %}
+<!DOCTYPE html>
+{% get_current_language as LANGUAGE_CODE %}
+<html lang="{{ LANGUAGE_CODE }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% translate "Something went wrong" %} | Octopus Energy</title>
+    <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  </head>
+  <body>
+    <main id="main" tabindex="-1">
+      <h1>{% translate "Something went wrong on our side" %}</h1>
+      <p>{% translate "It is not your fault. Try again in a few minutes." %}</p>
+      <p>
+        <a href="/">{% translate "Back to the home page" %}</a>
+      </p>
+    </main>
+  </body>
+</html>

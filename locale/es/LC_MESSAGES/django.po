@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: website\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 17:44+0100\n"
+"POT-Creation-Date: 2026-12-02 17:46+0100\n"
 "PO-Revision-Date: 2026-11-25 17:30+0100\n"
 "Last-Translator: OEES\n"
 "Language-Team: OEES\n"
@@ -60,6 +60,15 @@ msgstr "Puede que la dirección esté mal escrita o que la página ya no exista.
 
 msgid "Back to the home page"
 msgstr "Volver al inicio"
+
+msgid "Something went wrong"
+msgstr "Algo ha fallado"
+
+msgid "Something went wrong on our side"
+msgstr "Algo ha fallado por nuestra parte"
+
+msgid "It is not your fault. Try again in a few minutes."
+msgstr "No es culpa tuya. Vuelve a probar dentro de unos minutos."
 
 msgid "Skip to main content"
 msgstr "Saltar al contenido principal"
