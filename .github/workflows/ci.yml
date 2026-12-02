@@ -75,9 +75,32 @@ jobs:
           ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git /repo --redact --verbose --exit-code 1
 
+  # Builds the image, migrates a database inside it and requests real pages from it.
+  # Buildx has features that the App Platform builder does not have (RUN --mount), so a
+  # green job does not prove that App Platform can build the image.
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    # The image runs with its own production settings. The containers use the host
+    # network, so they reach the postgres service on localhost.
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/app
+      DJANGO_ALLOWED_HOSTS: localhost
+      DJANGO_CSRF_TRUSTED_ORIGINS: https://localhost
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,17 +114,47 @@ jobs:
           tags: app:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Smoke test /healthz
+      - name: Make a throwaway secret key
         run: |
-          docker run --detach --name app --publish 8000:8000 \
-            --env DJANGO_SECRET_KEY=ci-smoke-test-placeholder \
-            --env DATABASE_URL=postgres://postgres:postgres@localhost:5432/app \
-            --env DJANGO_ALLOWED_HOSTS=localhost \
-            --env DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost \
+          key="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')"
+          echo "::add-mask::$key"
+          echo "DJANGO_SECRET_KEY=$key" >> "$GITHUB_ENV"
+      - name: Migrate inside the image
+        run: >-
+          docker run --rm --network host
+          --env DATABASE_URL --env DJANGO_SECRET_KEY
+          --env DJANGO_ALLOWED_HOSTS --env DJANGO_CSRF_TRUSTED_ORIGINS
+          app:ci python manage.py migrate --noinput
+      - name: Start the image
+        run: |
+          docker run --detach --name app --network host \
+            --env DATABASE_URL --env DJANGO_SECRET_KEY \
+            --env DJANGO_ALLOWED_HOSTS --env DJANGO_CSRF_TRUSTED_ORIGINS \
             app:ci
           for _ in $(seq 30); do
-            if curl --fail --silent http://localhost:8000/healthz; then exit 0; fi
+            if curl --fail --silent --output /dev/null http://localhost:8000/healthz; then
+              exit 0
+            fi
             sleep 1
           done
-          docker logs app
+          echo "::error::/healthz did not answer in 30 seconds"
           exit 1
+      # /readyz uses the database. The pages render templates and static files from the
+      # manifest under the production settings, which the tests do not use. Only a 200
+      # passes: curl --fail accepts a redirect, and a redirect renders no template.
+      # Add the main pages of the site to this list.
+      - name: Smoke test the pages
+        run: |
+          for page in /readyz / /admin/login/; do
+            code="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              --header 'Host: localhost' --header 'X-Forwarded-Proto: https' \
+              "http://localhost:8000$page")"
+            if [ "$code" != 200 ]; then
+              echo "::error::GET $page returned $code, not 200"
+              exit 1
+            fi
+            echo "GET $page: 200"
+          done
+      - name: Show the logs of the image
+        if: failure()
+        run: docker logs app || true
