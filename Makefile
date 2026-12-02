@@ -1,3 +1,10 @@
+# GNU make 3.81, the default make on macOS, ignores .SHELLFLAGS. A failed command
+# inside a recipe can then pass. GNU make 3.82 added the oneshell feature, so a make
+# without it is too old. make adds ".  Stop." after the message: no final full stop.
+ifeq ($(filter oneshell,$(.FEATURES)),)
+$(error GNU make 3.82 or later is needed. On macOS, run `brew install make` and use `gmake`)
+endif
+
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := check
