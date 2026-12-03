@@ -102,6 +102,9 @@ def test_production_passes_the_deploy_checks() -> None:
         "DJANGO_CSRF_TRUSTED_ORIGINS": "https://localhost",
     }
     env.pop("DJANGO_SECURE_HSTS_SECONDS", None)
+    # A test run never ships: a developer's exported Axiom settings stay out.
+    env.pop("AXIOM_TOKEN", None)
+    env.pop("AXIOM_URL", None)
     command = [sys.executable, "manage.py", "check", "--deploy"]
     command += ["--fail-level", "WARNING"]
 
@@ -117,3 +120,47 @@ def test_production_passes_the_deploy_checks() -> None:
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+AXIOM_EU_URL = "https://eu-central-1.aws.edge.axiom.co/v1/ingest/SiteProd"
+
+
+def test_production_ships_to_axiom_when_both_settings_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    production = _load_production(
+        monkeypatch, AXIOM_TOKEN="placeholder-token", AXIOM_URL=AXIOM_EU_URL
+    )
+
+    assert production.LOGGING["root"]["handlers"] == ["stdout", "axiom"]
+    axiom = production.LOGGING["handlers"]["axiom"]
+    assert axiom["url"] == AXIOM_EU_URL
+    # Axiom gets the same extra keys as stdout.
+    formatter = production.LOGGING["formatters"]["json"]
+    assert axiom.get("sensitive_keys", []) == formatter.get("sensitive_keys", [])
+    # The handler reads the token itself: settings dumps never show it.
+    assert "placeholder-token" not in repr(production.LOGGING)
+
+
+@pytest.mark.parametrize(
+    ("token", "url"),
+    [(None, AXIOM_EU_URL), ("placeholder-token", None), ("", ""), (None, None)],
+)
+def test_production_stays_on_stdout_without_both_axiom_settings(
+    monkeypatch: pytest.MonkeyPatch, token: str | None, url: str | None
+) -> None:
+    production = _load_production(monkeypatch, AXIOM_TOKEN=token, AXIOM_URL=url)
+
+    assert production.LOGGING["root"]["handlers"] == ["stdout"]
+
+
+def test_production_refuses_to_start_with_an_axiom_url_outside_the_eu_edge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A wrong host would get the token; another region holds OEES data unapproved."""
+    with pytest.raises(ValueError, match="eu-central-1"):
+        _load_production(
+            monkeypatch,
+            AXIOM_TOKEN="placeholder-token",
+            AXIOM_URL="https://us-east-1.aws.edge.axiom.co/v1/ingest/SiteProd",
+        )

@@ -1,5 +1,6 @@
 """App Platform. Values without a default must be set or the process will not start."""
 
+from apps.core.log_shipping import with_axiom_handler
 from config.settings.base import *
 
 DEBUG = False
@@ -27,3 +28,12 @@ STORAGES = {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
     },
 }
+
+# Log shipping to Axiom, in production only. AXIOM_URL must be the EU ingest URL of
+# the site's dataset; any other value stops the start. The handler reads AXIOM_TOKEN
+# itself, so the token never sits in the settings. Without both, logs stay on stdout.
+LOGGING = with_axiom_handler(
+    LOGGING,
+    url=env.str("AXIOM_URL", default=""),
+    token=env.str("AXIOM_TOKEN", default=""),
+)

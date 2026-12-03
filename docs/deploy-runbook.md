@@ -455,6 +455,7 @@ Never use `doadmin` as the user of the app. It is the cluster superuser, and it 
    | Secret | Value |
    |---|---|
    | `DJANGO_SECRET_KEY` | `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`. Never use `get_random_secret_key()`: a key that starts with `$` breaks django-environ. |
+   | `AXIOM_TOKEN` | An ingest-only Axiom token for the dataset of the site, and for no other dataset. Create the dataset first, in EU Central 1 with 90-day retention, named in PascalCase like `SiteProd`. Then set the same name in `AXIOM_URL` in `.do/app.yaml`. The `oees-axiom-setup` skill creates the dataset, the labels, the standard monitors and the dashboard, and prepares the token form. Step 5.3 applies. Without the token, the logs stay in App Platform only. |
    | Each name under **Secrets needed** in `HANDOFF.md` | As the hand-off says. Keep the value only in the password manager and in App Platform. |
 
 2. Tell the person who watches the deployments:
@@ -545,6 +546,15 @@ If a site must use the Cloudflare proxy, it needs a code change and a separate r
    ```
 
    The help of `doctl` 2.0 lists no `job` type: it names only `--job-invocation`. If `--type job` gives an error, leave it out.
+8. **READ-ONLY** — If `AXIOM_TOKEN` is set, check that the logs reach Axiom. In Axiom, run `['<Dataset>'] | summarize count()` over the last 15 minutes. One line or more is a pass. *Ran on 2 December 2026, on the advent calendar.* If no line arrives, search the runtime log of the app for `axiom_send_failed`, and read its `error`:
+
+   | `error` | Cause | Fix |
+   |---|---|---|
+   | `HTTP 404` | The dataset in `AXIOM_URL` does not exist in EU Central 1. The name is case-sensitive. | Correct `AXIOM_URL`, then apply the spec (section 8). *This was the cause on the advent calendar on 2 December 2026.* |
+   | `HTTP 401` or `HTTP 403` | The token is wrong, or it cannot ingest into this dataset. | Create a new ingest-only token for the dataset, and set it again (step 5.1). |
+   | Another value | The network, or Axiom. | Check again later. The shipper drops a batch that fails; it does not retry. |
+
+   If the deployment fails and its log says `AXIOM_URL must be https://eu-central-1.aws.edge.axiom.co/v1/ingest/<dataset>`, the URL names another host, region or path. App Platform keeps the previous deployment. Correct `AXIOM_URL`, then apply the spec (section 8). If the app runs, has no `axiom_send_failed` line and sends no data to Axiom, then `AXIOM_TOKEN` or `AXIOM_URL` is empty in that app.
 
 ## 8. Change the app configuration
 
@@ -553,7 +563,7 @@ A merged change to `.do/app.yaml` does not change the app by itself. Apply it af
 1. **READ-ONLY** — `doctl apps spec get APP_ID > /tmp/<site>-live.yaml`. In it, each secret has an encrypted value (`EV[…]`).
 2. In `/tmp/<site>-live.yaml`, make the change that the pull request made to `.do/app.yaml`, and nothing else. Keep every `EV[…]` value as it is. A new secret gets its key and `type: SECRET`, with no value.
 3. **READ-ONLY** — `diff /tmp/<site>-live.yaml .do/app.yaml`. Only the secret values, and fields that App Platform adds by itself, may differ. Anything else came from the console: bring it into `.do/app.yaml` in a pull request.
-4. **READ-ONLY** — `doctl apps spec validate /tmp/<site>-live.yaml`
+4. **READ-ONLY** — `doctl apps propose --spec /tmp/<site>-live.yaml --app APP_ID`. It checks the spec against the existing app, and it deploys nothing. Do not use `doctl apps spec validate` here: it checks the spec as a new app, so it rejects the encrypted values with `secret env value must not be encrypted before app is created`. *Both ran on 2 December 2026, on the advent calendar.*
 5. **CHANGES** — `doctl apps update APP_ID --spec /tmp/<site>-live.yaml`. This replaces the whole configuration of the app, and deploys it. Never apply `.do/app.yaml` itself to an existing app: it has no secret values, so the update would remove them.
 6. **CHANGES** — For a new secret, set its value in the console as in step 5.1. Then remove `/tmp/<site>-live.yaml`.
 7. If the change adds a job, or changes `instance_count`, the workers or the threads, do step 3.4 again. Change the `CONNECTION LIMIT` of the role in the same release (step 3.5).

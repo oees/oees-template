@@ -48,7 +48,7 @@ Each staff reader by name, without an email address, with one group (read, edit 
 
 ### Logs
 
-The keys that the logs redact, the masks for personal values, and the tests that prove both.
+The keys that the logs redact, the masks for personal values, and the tests that prove both. The same lines, after the same redaction, also go to Axiom in EU Central 1 when tech sets `AXIOM_TOKEN`. So list here each field of the site's own log events that holds an id of a person.
 
 <"None: the site logs only the template events.">
 
@@ -66,7 +66,7 @@ Every migration in this zip that is not in the template, with one line on what i
 
 ## Secrets needed
 
-Every entry with `type: SECRET` in `.do/app.yaml` other than `DJANGO_SECRET_KEY`, with what it is and where its value comes from. Tech sets each value in App Platform. Never write a secret value here or in any file.
+Every entry with `type: SECRET` in `.do/app.yaml` other than `DJANGO_SECRET_KEY` and `AXIOM_TOKEN`, with what it is and where its value comes from. The template brings those two, and the deploy runbook sets them. Tech sets each value in App Platform. Never write a secret value here or in any file.
 
 <"None.">
 
