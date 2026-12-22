@@ -1,0 +1,4 @@
+# Code owners: the people GitHub asks to review every pull request here.
+# Keep at least two people on every line, so that no change depends on a
+# single person being available.
+* @jsmill3r @hugogarcia-octopus
