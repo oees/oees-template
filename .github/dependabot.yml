@@ -1,0 +1,52 @@
+# Dependabot version updates.
+#
+# Library updates (npm, Python) run weekly: minor and patch updates arrive as a
+# single grouped pull request, and majors stay separate so they get their own
+# review. Docker images, Terraform providers and GitHub Actions run monthly in
+# one grouped pull request each. Grouping keeps the number of pull requests,
+# and of CI runs on GitHub Actions, low.
+#
+# Security updates are separate from this file: they follow the repository's
+# Dependabot security updates setting.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directories: ["/"]
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Madrid
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: docker
+    directories: ["/"]
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Madrid
+    open-pull-requests-limit: 5
+    groups:
+      docker:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: github-actions
+    directories: ["/"]
+    schedule:
+      interval: monthly
+      time: "06:00"
+      timezone: Europe/Madrid
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
